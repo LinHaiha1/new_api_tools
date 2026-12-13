@@ -9,6 +9,7 @@ import { CSS } from '@dnd-kit/utilities'
 import { Card, CardContent } from './ui/card'
 import { Button } from './ui/button'
 import { Badge } from './ui/badge'
+import { PublicMonitorSettings } from './PublicMonitorSettings'
 import { useClickOutside } from '../hooks/useClickOutside'
 import {
   OpenAI, Gemini, DeepSeek, SiliconCloud, Groq, Ollama, Claude, Mistral,
@@ -1122,7 +1123,7 @@ export function ModelStatusMonitor({ isEmbed = false }: ModelStatusMonitorProps)
           <CardContent className="p-5">
             <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
               <div>
-                <div className="flex items-center gap-3">
+                <div className="flex flex-wrap items-center gap-3">
                   <div className="flex items-center gap-2.5">
                     <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center">
                       <Layers className="h-4.5 w-4.5 text-primary" />
@@ -1130,6 +1131,7 @@ export function ModelStatusMonitor({ isEmbed = false }: ModelStatusMonitorProps)
                     <h2 className="text-xl font-semibold tracking-tight whitespace-nowrap">模型状态监控</h2>
                   </div>
                   <Badge variant="outline" className="font-normal whitespace-nowrap shrink-0">{TIME_WINDOWS.find(w => w.value === timeWindow)?.label || '24小时'} 滑动窗口</Badge>
+                  {!isEmbed && <PublicMonitorSettings groups={tokenGroups} />}
                 </div>
                 <p className="text-sm text-muted-foreground mt-2 flex items-center flex-wrap gap-x-3 gap-y-1">
                   <span>监控 <span className="font-semibold text-foreground">{selectedModels.length}</span> 个模型</span>

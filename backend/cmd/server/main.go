@@ -116,10 +116,15 @@ func main() {
 
 	// Public embed routes (no auth)
 	handler.RegisterModelStatusEmbedRoutes(r)
+	monitor := service.NewModelMonitor(cfg.DataDir)
+	handler.RegisterMonitorRoutes(r, api, monitor)
 
 	// ========== 7. Background tasks ==========
 
 	// IP recording enforcement: check every 10 minutes, enable if any user disabled it
+	monitorCtx, stopMonitor := context.WithCancel(context.Background())
+	go monitor.Run(monitorCtx)
+
 	stopIPEnforce := make(chan struct{})
 	go backgroundEnforceIPRecording(stopIPEnforce)
 
@@ -151,6 +156,7 @@ func main() {
 	logger.L.System("正在优雅关闭服务...")
 
 	// Stop background tasks
+	stopMonitor()
 	close(stopIPEnforce)
 	close(stopAbuseBroadcast)
 

@@ -74,6 +74,9 @@ docker-compose.override.yml
 Thumbs.db
 
 # Project specific
+**/model_monitor/state*
+admin_token.txt
+agent_token.txt
 response.json
 NewApi.apifox.json
 默认模块.openapi.json

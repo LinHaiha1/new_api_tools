@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>模型状态</title>
+  <style>
+    body { margin: 0; color: #34455e; font: 11px/1 system-ui, sans-serif; }
+    main { padding: 10px 18px; display: grid; grid-template-rows: 21px 15px 15px 13px; row-gap: 7px; }
+    [hidden] { display: none; }
+    #message { text-align: center; line-height: 105px; }
+    header, .row, footer { display: flex; align-items: center; white-space: nowrap; }
+    strong { font-size: 13px; color: #111c30; overflow: hidden; text-overflow: ellipsis; }
+    small { margin-left: 12px; font-size: 10px; color: #637b9c; }
+    #badge { margin-left: auto; font-size: 10px; font-weight: 600; padding: 0 9px; border-radius: 12px; line-height: 21px; background: #e5eaf1; color: #46546a; }
+    #badge.green { color: #007759; background: #e2faf1; }
+    #badge.yellow { color: #854400; background: #fff0ce; }
+    #badge.red { color: #ab2020; background: #ffe5e5; }
+    .cells { margin-left: 15px; flex: 1; display: grid; grid-template-columns: repeat(24, 1fr); gap: 3px; }
+    button { background: #c4cedb; height: 13px; border: 0; padding: 0; border-radius: 3px; cursor: pointer; }
+    button.green { background: #12a97b; }
+    button.red { background: #eb5252; }
+    button.yellow, i { background: #ffb32c; }
+    button:is(:hover,:focus-visible) { outline: 1px solid currentColor; outline-offset: 1px; }
+    footer { justify-content: space-between; font-size: 10px; }
+    i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 5px; }
+    .dark { color: #d4deed; }
+    .dark strong { color: #f8fafc; }
+    .dark small { color: #afbed6; }
+    .dark button { color: white; }
+    @media (max-width: 410px) {
+      main { padding-inline: 10px; }
+      .cells { margin-left: 10px; gap: 2px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="message" role="status">正在读取模型状态…</div>
+  <main hidden>
+    <header><strong></strong><small>近 6 小时</small><span id="badge"></span></header>
+    <div class="row">服务状态<div class="cells" id="status"></div></div>
+    <div class="row">降智检测<div class="cells" id="probe"></div></div>
+    <footer>
+      <span id="legend"><i></i><span id="wrong"></span></span>
+      <span id="frequency"></span>
+      <span id="detail" hidden></span>
+    </footer>
+  </main>
+  <script>
+    if (new URLSearchParams(location.search).get('theme') === 'dark') document.body.className = 'dark'
+    const get = selector => document.querySelector(selector)
+    const service = { green: '服务正常', yellow: '服务波动', red: '服务异常', gray: '状态未知' }
+    const time = new Intl.DateTimeFormat('zh-CN', { hour: '2-digit', minute: '2-digit', hour12: false })
+
+    function detail(text) {
+      get('#detail').textContent = text
+      get('#detail').hidden = !text
+      get('#legend').hidden = get('#frequency').hidden = !!text
+    }
+
+    function render(data) {
+      const title = data.is_candy_question === false ? '检测题' : '糖果题'
+      const probe = { green: title + '答对', yellow: title + '答错，疑似降智', gray: '暂无检测结果' }
+      get('#wrong').textContent = probe.yellow
+      const latest = data.slots[23].status
+      get('strong').textContent = data.name
+      get('#badge').className = latest
+      get('#badge').textContent = '● ' + service[latest]
+      get('#frequency').textContent = data.probe_enabled ? '每 ' + data.interval_minutes + ' 分钟检测一次' : '检测未开启'
+      detail('')
+      for (const key of ['status', 'probe']) {
+        get('#' + key).replaceChildren(...data.slots.map(slot => {
+          const cell = document.createElement('button')
+          const start = slot.start_time * 1000
+          const label = key === 'status' ? service[slot.status] : probe[slot.probe]
+          const text = time.format(start) + '–' + time.format(start + 900000) + ' · ' + label
+          cell.className = slot[key]
+          cell.setAttribute('aria-label', text)
+          cell.onmouseenter = cell.onfocus = cell.onclick = () => detail(text)
+          cell.onmouseleave = cell.onblur = () => detail('')
+          return cell
+        }))
+      }
+      get('#message').hidden = true
+      get('main').hidden = false
+    }
+
+    async function refresh() {
+      let message = '模型状态暂时无法获取'
+      try {
+        const response = await fetch('./api/public/model-monitor', {
+          credentials: 'omit', signal: AbortSignal.timeout(10000),
+        })
+        const result = await response.json()
+        if (response.ok && result.success) {
+          if (!result.data.enabled) message = '模型监控未开启'
+          else if (result.data.slots.length === 24) return render(result.data)
+        }
+      } catch {
+        // 请求失败时不继续展示旧的正常状态。
+      }
+      get('main').hidden = true
+      get('#message').textContent = message
+      get('#message').hidden = false
+    }
+    refresh()
+    setInterval(() => { if (!document.hidden) refresh() }, 60000)
+  </script>
+</body>
+</html>
