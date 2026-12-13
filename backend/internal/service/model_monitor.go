@@ -36,6 +36,7 @@ type MonitorConfig struct {
 	Name            string   `json:"name"`
 	Group           string   `json:"group"`
 	Model           string   `json:"model"`
+	ReasoningEffort string   `json:"reasoning_effort"`
 	Enabled         bool     `json:"enabled"`
 	ProbeEnabled    bool     `json:"probe_enabled"`
 	Interval        int      `json:"interval_minutes"`
@@ -47,6 +48,13 @@ func (c *MonitorConfig) Validate() bool {
 	c.KeyConfigured, c.KeyMask, c.AllowedBaseURLs = false, "", nil
 	c.Question, c.Answer = strings.TrimSpace(c.Question), strings.TrimSpace(c.Answer)
 	c.BaseURL = strings.TrimRight(strings.TrimSpace(c.BaseURL), "/")
+	switch c.ReasoningEffort {
+	case "":
+		c.ReasoningEffort = "low"
+	case "low", "medium", "high", "xhigh", "max":
+	default:
+		return false
+	}
 	if c.Question == "" || c.Answer == "" || utf8.RuneCountInString(c.Question) > 8192 || utf8.RuneCountInString(c.Answer) > 512 {
 		return false
 	}
@@ -61,7 +69,7 @@ type MonitorUpdate struct {
 	ClearKey bool   `json:"clear_key"`
 }
 
-var ErrMonitorConfig = errors.New("请检查渠道、模型、分组、题目、答案和间隔（1–1440 分钟）")
+var ErrMonitorConfig = errors.New("请检查渠道、模型、思考等级、分组、题目、答案和间隔（1–1440 分钟）")
 var ErrMonitorAddress = errors.New("请选择服务端允许的请求地址")
 var ErrMonitorKey = errors.New("请检查密钥，切换地址时请重新输入或明确清空密钥")
 
@@ -100,7 +108,7 @@ func NewModelMonitor(dir string) *ModelMonitor {
 }
 
 func (m *ModelMonitor) read() (monitorState, error) {
-	s := monitorState{Config: MonitorConfig{Interval: 15, BaseURL: monitorDefaultURL(), Question: candyPrompt, Answer: "21"}, Results: map[int64]string{}}
+	s := monitorState{Config: MonitorConfig{Interval: 15, ReasoningEffort: "low", BaseURL: monitorDefaultURL(), Question: candyPrompt, Answer: "21"}, Results: map[int64]string{}}
 	b, err := os.ReadFile(m.path)
 	if errors.Is(err, os.ErrNotExist) {
 		return s, nil
@@ -351,7 +359,12 @@ func (m *ModelMonitor) check(ctx context.Context, now int64) {
 }
 
 func probeAnswer(ctx context.Context, endpoint, key string, c MonitorConfig) string {
-	payload, _ := json.Marshal(map[string]any{"model": c.Model, "messages": []map[string]string{{"role": "user", "content": c.Question}}, "stream": false})
+	payload, _ := json.Marshal(map[string]any{
+		"model":            c.Model,
+		"reasoning_effort": c.ReasoningEffort,
+		"messages":         []map[string]string{{"role": "user", "content": c.Question}},
+		"stream":           false,
+	})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
 	if err != nil {
 		return "gray"

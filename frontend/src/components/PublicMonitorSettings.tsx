@@ -14,6 +14,7 @@ interface MonitorConfig {
   model: string
   probe_enabled: boolean
   interval_minutes: number
+  reasoning_effort: string
   base_url: string
   allowed_base_urls: string[]
   key_configured: boolean
@@ -74,6 +75,7 @@ export function PublicMonitorSettings({ groups }: Props) {
           enabled: !!body.enabled,
           probe_enabled: !!body.probe_enabled,
           interval_minutes: Number(body.interval_minutes),
+          reasoning_effort: body.reasoning_effort,
           base_url: baseUrl,
           api_key: clearKey ? '' : String(body.api_key || '').trim(),
           clear_key: clearKey,
@@ -141,6 +143,15 @@ export function PublicMonitorSettings({ groups }: Props) {
               <label className="flex items-center gap-2">
                 每 <Input className="w-24 h-8" type="number" name="interval_minutes" min={1} max={1440} required defaultValue={config.interval_minutes} /> 分钟一次
               </label>
+              <label className="grid gap-1.5">模型思考等级
+                <select className="h-10 min-w-0 rounded-md border border-input bg-background px-2"
+                  name="reasoning_effort" defaultValue={config.reasoning_effort || 'low'}>
+                  {['low', 'medium', 'high', 'xhigh', 'max'].map(level => (
+                    <option key={level} value={level}>{level}</option>
+                  ))}
+                </select>
+              </label>
+              <p className="text-xs text-muted-foreground">仅用于定时检测。较高等级可能增加耗时和费用，支持范围取决于上游模型。</p>
               <label className="grid gap-1.5">检测地址（服务端预设的 Docker 内网地址）
                 <select className="h-10 min-w-0 rounded-md border border-input bg-background px-2"
                   value={baseUrl} onChange={event => setBaseUrl(event.target.value)} required>
@@ -150,9 +161,10 @@ export function PublicMonitorSettings({ groups }: Props) {
               {changingKey && <p className="text-xs text-muted-foreground">切换地址时必须重新输入密钥或勾选清空密钥。</p>}
               <label className="grid gap-1.5">API 密钥
                 <Input key={baseUrl} type="password" name="api_key" autoComplete="new-password" disabled={clearKey}
-                  required={changingKey || (config.enabled && config.probe_enabled && !config.key_configured)}
+                  required={changingKey}
                   placeholder={config.key_configured && !changingKey ? '留空保留原密钥，输入新密钥可替换' : '输入专用检测密钥'} />
               </label>
+              {!config.key_configured && config.probe_enabled && <p className="text-xs text-amber-700 dark:text-amber-400">尚未配置密钥。可先保存设置，填入密钥并保存后才会定时检测。</p>}
               {config.key_configured && (
                 <label className="flex flex-wrap items-center gap-2">
                   <input type="checkbox" checked={clearKey} onChange={e => {

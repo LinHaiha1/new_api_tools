@@ -21,6 +21,53 @@ func TestMonitorAnswer(t *testing.T) {
 	}
 }
 
+func TestMonitorReasoningEffort(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("MODEL_MONITOR_API_KEY", "")
+	expected := make(chan string, 1)
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		want := <-expected
+		var req struct {
+			Model  string `json:"model"`
+			Effort string `json:"reasoning_effort"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Effort != want || req.Model != "gpt-6-sol" {
+			t.Errorf("got %+v, want gpt-6-sol with %q", req, want)
+		}
+		w.Write([]byte(`{"choices":[{"message":{"content":"21"}}]}`))
+	}))
+	defer server.Close()
+	t.Setenv("MODEL_MONITOR_BASE_URL", server.URL+"/v1")
+	m := NewModelMonitor(dir)
+	c, err := m.Config()
+	if err != nil || c.ReasoningEffort != "low" {
+		t.Fatal("expected default low")
+	}
+	c.Name, c.Group, c.Model = "test", "default", "gpt-6-sol"
+	c.Enabled, c.ProbeEnabled = true, true
+	for i, level := range []string{"", "medium", "high", "xhigh", "max", "low"} {
+		c.ReasoningEffort = level
+		if err := m.Save(MonitorUpdate{MonitorConfig: c, APIKey: "test-only"}); err != nil {
+			t.Fatal(err)
+		}
+		want := level
+		if want == "" {
+			want = "low"
+		}
+		expected <- want
+		m = NewModelMonitor(dir)
+		m.check(context.Background(), 90000+int64(i)*900)
+		s, err := m.read()
+		if err != nil || s.Config.ReasoningEffort != want || len(s.Results) != i+1 || s.Results[90000+int64(i)*900] != "green" {
+			t.Fatalf("failed to persist or run effort %q", level)
+		}
+	}
+	c.ReasoningEffort = "invalid"
+	if m.Save(MonitorUpdate{MonitorConfig: c}) != ErrMonitorConfig {
+		t.Fatal("unsupported effort accepted")
+	}
+}
+
 func TestMonitorProbeOnce(t *testing.T) {
 	dir := t.TempDir()
 	var calls atomic.Int32
