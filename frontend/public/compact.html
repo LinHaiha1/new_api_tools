@@ -59,8 +59,7 @@
     }
 
     function render(data) {
-      const title = data.is_candy_question === false ? '检测题' : '糖果题'
-      const probe = { green: title + '答对', yellow: title + '答错，疑似降智', gray: '暂无检测结果' }
+      const probe = { green: '答题正确', yellow: '答题错误，疑似降智', gray: '暂无检测结果' }
       get('#wrong').textContent = probe.yellow
       const latest = data.slots[23].status
       get('strong').textContent = data.name
