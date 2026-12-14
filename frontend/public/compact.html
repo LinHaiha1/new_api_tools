@@ -60,7 +60,9 @@
 
     function render(data) {
       const probe = { green: '答题正确', yellow: '答题错误，疑似降智', gray: '暂无检测结果' }
-      get('#wrong').textContent = probe.yellow
+      // 图例是常驻显示的，必须写成"颜色 = 含义"的形式，
+      // 否则访客会把"答题错误，疑似降智"当成当前状态。
+      get('#wrong').textContent = '黄色 = ' + probe.yellow
       const latest = data.slots[23].status
       get('strong').textContent = data.name
       get('#badge').className = latest
