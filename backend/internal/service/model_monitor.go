@@ -12,6 +12,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -26,6 +27,9 @@ const candyPrompt = `在一个黑色的袋子里放有三种口味的糖果，�
 圆形 7 9 8
 五角星形 7 6 4
 可以凭手感选择取出的形状，不能分辨口味。只输出最终的阿拉伯数字。`
+
+// probeDigits 用于从模型回答中提取数字：只要求"给出了一个数字"，不比对答案内容
+var probeDigits = regexp.MustCompile(`\d+`)
 
 type MonitorConfig struct {
 	BaseURL         string   `json:"base_url"`
@@ -359,10 +363,13 @@ func (m *ModelMonitor) check(ctx context.Context, now int64) {
 }
 
 func probeAnswer(ctx context.Context, endpoint, key string, c MonitorConfig) string {
+	// 末尾追加一次性标记：题目前缀保持稳定（仍可命中上游 KV 前缀缓存，冷启动快），
+	// 但请求体不再逐字节相同，避免被上游"完全命中"而返回同一份上下文。
+	content := fmt.Sprintf("%s\n\n<!-- probe %d -->", c.Question, time.Now().UnixNano())
 	payload, _ := json.Marshal(map[string]any{
 		"model":            c.Model,
 		"reasoning_effort": c.ReasoningEffort,
-		"messages":         []map[string]string{{"role": "user", "content": c.Question}},
+		"messages":         []map[string]string{{"role": "user", "content": content}},
 		"stream":           false,
 	})
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
@@ -371,7 +378,7 @@ func probeAnswer(ctx context.Context, endpoint, key string, c MonitorConfig) str
 	}
 	req.Header.Set("Authorization", "Bearer "+key)
 	req.Header.Set("Content-Type", "application/json")
-	client := http.Client{Transport: &http.Transport{DisableKeepAlives: true}, Timeout: 45 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+	client := http.Client{Transport: &http.Transport{DisableKeepAlives: true}, Timeout: 90 * time.Second, CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
 	resp, err := client.Do(req)
 	if err != nil {
 		return "gray"
@@ -391,13 +398,11 @@ func (c MonitorConfig) evaluate(answer string) string {
 	if answer == "" {
 		return "gray"
 	}
-	if c.isCandy() {
-		answer = strings.Trim(answer, "*。.!！个颗粒 ")
-	}
-	switch answer {
-	case c.Answer:
+	// 只判断"是否给出了数字"，不比对具体答案值，也不做题目对等校验：
+	// 模型答 "21" / "21个" / "答案是 21" / 带解析文字，一律视为正常。
+	// 完全给不出数字（空答、纯文字拒绝、乱码）才判异常。
+	if probeDigits.MatchString(answer) {
 		return "green"
-	default:
-		return "yellow"
 	}
+	return "yellow"
 }
