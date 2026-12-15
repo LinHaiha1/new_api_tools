@@ -50,9 +50,9 @@ func getStatusColor(successRate float64, totalRequests int64) string {
 	if totalRequests == 0 {
 		return "green" // No requests = no issues
 	}
-	if successRate >= 95 {
+	if successRate >= 90 {
 		return "green"
-	} else if successRate >= 80 {
+	} else if successRate >= 70 {
 		return "yellow"
 	}
 	return "red"
